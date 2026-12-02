@@ -60,7 +60,7 @@ jobs:
       - name: Verify security headers and public API boundary
         run: |
           set -euo pipefail
-          for url in http://127.0.0.1:18085/ http://127.0.0.1:18085/client-v-0-0-1/ http://127.0.0.1:18085/client-v-0-0-1/manifest.json http://127.0.0.1:18085/privacy.html http://127.0.0.1:18085/terms.html; do
+          for url in http://127.0.0.1:18085/ http://127.0.0.1:18085/assets/zneondrive-banner.png http://127.0.0.1:18085/client-v-0-0-1/ http://127.0.0.1:18085/client-v-0-0-1/manifest.json http://127.0.0.1:18085/privacy.html http://127.0.0.1:18085/terms.html; do
             headers="$(curl -fsS -D - -o /dev/null "$url")"
             grep -qi '^Content-Security-Policy:' <<<"$headers"
             grep -qi '^X-Frame-Options: DENY' <<<"$headers"
