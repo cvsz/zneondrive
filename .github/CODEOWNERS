@@ -1,8 +1,3 @@
-* @cvsz
-
-/.github/ @cvsz
-/SECURITY.md @cvsz
-/docs/ @cvsz
-/design/ @cvsz
-/tools/validate_design.py @cvsz
-/zNeonDrive-concept.md @cvsz
+# Independent review owner for all repository changes.
+# Branch protection must enable required code-owner reviews for this file to gate merges.
+* @policedbc
