@@ -1,2 +1,114 @@
-const $=s=>document.querySelector(s);const dot=$('#status-dot'),label=$('#status-label'),detail=$('#status-detail');async function checkStatus(){dot.className='status-dot';label.textContent='Checking service…';detail.textContent='Checking the Go API health endpoint.';try{const r=await fetch('/api/healthz',{cache:'no-store',headers:{accept:'text/plain,application/json'}});if(!r.ok)throw new Error(`HTTP ${r.status}`);dot.classList.add('ok');label.textContent='Service plane online';detail.textContent='Public website reached the zNeonDrive Go API health endpoint.'}catch(e){dot.classList.add('bad');label.textContent='Service plane unavailable';detail.textContent='Website is online, but the Go API health check is not currently reachable.'}}$('#status-refresh').addEventListener('click',checkStatus);$('#year').textContent=new Date().getFullYear();checkStatus();
-async function loadCrew(){const grid=$('#crew-grid');if(!grid)return;try{const r=await fetch('/characters.json',{cache:'no-store'});if(!r.ok)throw new Error(`HTTP ${r.status}`);const data=await r.json();grid.innerHTML='';for(const c of data.characters){const el=document.createElement('article');el.className='card crew-card';el.style.setProperty('--accent',c.accent);el.innerHTML=`<img loading="lazy" src="${c.portrait}" alt="${c.name_en} portrait"><div><h3>${c.name_en} <small>${c.name_th}</small></h3><p class="crew-kind">${c.kind_th} · ${c.faction}</p><p>${c.bio_en}</p><div class="stat-row"><span>SPD ${c.stats.spd}</span><span>HDL ${c.stats.hdl}</span><span>ARM ${c.stats.arm}</span><span>TEC ${c.stats.tec}</span><span>CHR ${c.stats.chr}</span></div></div>`;grid.appendChild(el)}}catch(e){const f=$('#crew-fallback');if(f)f.textContent='Crew gallery unavailable right now.'}}loadCrew();
+const $ = (selector) => document.querySelector(selector);
+
+const dot = $("#status-dot");
+const label = $("#status-label");
+const detail = $("#status-detail");
+
+async function checkStatus() {
+  dot.className = "status-dot";
+  label.textContent = "Checking service…";
+  detail.textContent = "Checking the Go API health endpoint.";
+
+  try {
+    const response = await fetch("/api/healthz", {
+      cache: "no-store",
+      headers: { accept: "text/plain,application/json" },
+    });
+    if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
+    dot.classList.add("ok");
+    label.textContent = "Service plane online";
+    detail.textContent = "Public website reached the zNeonDrive Go API health endpoint.";
+  } catch {
+    dot.classList.add("bad");
+    label.textContent = "Service plane unavailable";
+    detail.textContent = "Website is online, but the Go API health check is not currently reachable.";
+  }
+}
+
+$("#status-refresh").addEventListener("click", checkStatus);
+$("#year").textContent = String(new Date().getFullYear());
+checkStatus();
+
+function safePortraitPath(value) {
+  if (typeof value !== "string" || value.length === 0) return null;
+
+  try {
+    const url = new URL(value, window.location.origin);
+    if (url.origin !== window.location.origin) return null;
+    if (!url.pathname.startsWith("/assets/characters/")) return null;
+    if (!/\.(png|jpe?g|webp|avif)$/i.test(url.pathname)) return null;
+    return url.pathname;
+  } catch {
+    return null;
+  }
+}
+
+function appendTextElement(parent, tagName, className, value) {
+  const element = document.createElement(tagName);
+  if (className) element.className = className;
+  element.textContent = String(value ?? "");
+  parent.appendChild(element);
+  return element;
+}
+
+async function loadCrew() {
+  const grid = $("#crew-grid");
+  if (!grid) return;
+
+  try {
+    const response = await fetch("/characters.json", { cache: "no-store" });
+    if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
+
+    const data = await response.json();
+    if (!data || !Array.isArray(data.characters)) {
+      throw new Error("Invalid character catalog");
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (const character of data.characters) {
+      if (!character || typeof character !== "object") continue;
+
+      const card = document.createElement("article");
+      card.className = "card crew-card";
+      const accent = typeof character.accent === "string" && /^#[0-9a-f]{6}$/i.test(character.accent)
+        ? character.accent
+        : "#22d3ee";
+      card.style.setProperty("--accent", accent);
+
+      const image = document.createElement("img");
+      image.loading = "lazy";
+      image.alt = \`\${String(character.name_en ?? "Crew member")} portrait\`;
+      const portraitPath = safePortraitPath(character.portrait);
+      if (portraitPath) image.src = portraitPath;
+      card.appendChild(image);
+
+      const content = document.createElement("div");
+      const heading = document.createElement("h3");
+      heading.appendChild(document.createTextNode(String(character.name_en ?? "")));
+      const thaiName = document.createElement("small");
+      thaiName.textContent = String(character.name_th ?? "");
+      heading.appendChild(document.createTextNode(" "));
+      heading.appendChild(thaiName);
+      content.appendChild(heading);
+
+      appendTextElement(content, "p", "crew-kind", \`\${String(character.kind_th ?? "")} · \${String(character.faction ?? "")}\`);
+      appendTextElement(content, "p", "", character.bio_en ?? "");
+
+      const stats = document.createElement("div");
+      stats.className = "stat-row";
+      for (const key of ["spd", "hdl", "arm", "tec", "chr"]) {
+        appendTextElement(stats, "span", "", \`\${key.toUpperCase()} \${String(character.stats?.[key] ?? "—")}\`);
+      }
+      content.appendChild(stats);
+      card.appendChild(content);
+      fragment.appendChild(card);
+    }
+
+    grid.replaceChildren(fragment);
+  } catch {
+    const fallback = $("#crew-fallback");
+    if (fallback) fallback.textContent = "Crew gallery unavailable right now.";
+  }
+}
+
+loadCrew();
