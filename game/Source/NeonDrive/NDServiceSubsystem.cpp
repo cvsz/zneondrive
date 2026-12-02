@@ -34,6 +34,42 @@ TSharedRef<IHttpRequest, ESPMode::ThreadSafe> NewJsonRequest(
     return Request;
 }
 
+
+bool IsAllowedServiceBaseUrl(const FString& Url)
+{
+    const bool bHttps = Url.StartsWith(TEXT("https://"), ESearchCase::IgnoreCase);
+    const bool bHttp = Url.StartsWith(TEXT("http://"), ESearchCase::IgnoreCase);
+    if (!bHttps && !bHttp)
+    {
+        return false;
+    }
+
+    FString Authority = Url.Mid(bHttps ? 8 : 7).ToLower();
+    int32 PathStart = INDEX_NONE;
+    if (Authority.FindChar(TEXT('/'), PathStart))
+    {
+        Authority.LeftInline(PathStart);
+    }
+    if (Authority.IsEmpty() || Authority.Contains(TEXT("@")) ||
+        Authority.Contains(TEXT(" ")) || Authority.Contains(TEXT("\\t")) ||
+        Authority.Contains(TEXT("?")) || Authority.Contains(TEXT("#")))
+    {
+        return false;
+    }
+
+    if (bHttps)
+    {
+        return true;
+    }
+
+    // Plain HTTP is permitted only for numeric loopback development endpoints.
+    // Do not allow localhost hostnames because local name resolution can be overridden.
+    return Authority == TEXT("127.0.0.1") ||
+        Authority.StartsWith(TEXT("127.0.0.1:")) ||
+        Authority == TEXT("[::1]") ||
+        Authority.StartsWith(TEXT("[::1]:"));
+}
+
 bool ParseJsonObject(const FHttpResponsePtr& Response, TSharedPtr<FJsonObject>& OutObject)
 {
     if (!Response.IsValid())
@@ -78,6 +114,14 @@ void UNDServiceSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     }
 
     ServiceBaseUrl.RemoveFromEnd(TEXT("/"));
+
+    if (!IsAllowedServiceBaseUrl(ServiceBaseUrl))
+    {
+        SessionToken.Empty();
+        ResumeKey.Empty();
+        BroadcastError(TEXT("insecure_service_url"));
+        return;
+    }
 
     LoadResumeKey();
     BootstrapOrResume();
