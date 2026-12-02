@@ -33,7 +33,7 @@ jobs:
       - name: Scan repository content
         run: |
           set -euo pipefail
-          "$(go env GOPATH)/bin/gitleaks" detect --no-git --source . --redact --exit-code 1
+          "$(go env GOPATH)/bin/gitleaks" detect --no-git --source . --redact --verbose --exit-code 1
 
   repository-and-design:
     runs-on: ubuntu-latest
