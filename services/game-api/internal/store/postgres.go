@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +20,9 @@ var migrationSQL string
 
 //go:embed migrations/003_inventory_blueprints.sql
 var inventoryBlueprintMigrationSQL string
+
+//go:embed migrations/004_race_runtime.sql
+var raceMigrationSQL string
 
 var starterParts = []string{
 	"part_chassis_starter_prototype",
@@ -68,17 +73,63 @@ func (p *Postgres) EnsureSchema(ctx context.Context) error {
 		_, _ = conn.Exec(context.Background(), "SELECT pg_advisory_unlock($1)", migrationLockKey)
 	}()
 
-	migrations := []struct {
-		name string
-		sql  string
-	}{
-		{name: "001_init", sql: migrationSQL},
-		{name: "002_game_tickets", sql: ticketMigrationSQL},
-		{name: "003_inventory_blueprints", sql: inventoryBlueprintMigrationSQL},
+	if _, err = conn.Exec(ctx, `
+		CREATE TABLE IF NOT EXISTS schema_migrations (
+			version TEXT PRIMARY KEY,
+			checksum TEXT NOT NULL,
+			applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+		)
+	`); err != nil {
+		return fmt.Errorf("create schema migration ledger: %w", err)
 	}
+
+	migrations := []struct {
+		version string
+		sql     string
+	}{
+		{version: "001_init", sql: migrationSQL},
+		{version: "002_game_tickets", sql: ticketMigrationSQL},
+		{version: "003_inventory_blueprints", sql: inventoryBlueprintMigrationSQL},
+		{version: "004_race_runtime", sql: raceMigrationSQL},
+	}
+
 	for _, migration := range migrations {
-		if _, err = conn.Exec(ctx, migration.sql); err != nil {
-			return fmt.Errorf("apply schema %s: %w", migration.name, err)
+		checksumBytes := sha256.Sum256([]byte(migration.sql))
+		checksum := hex.EncodeToString(checksumBytes[:])
+
+		var appliedChecksum string
+		err = conn.QueryRow(ctx,
+			"SELECT checksum FROM schema_migrations WHERE version=$1",
+			migration.version,
+		).Scan(&appliedChecksum)
+		if err == nil {
+			if appliedChecksum != checksum {
+				return fmt.Errorf("migration %s checksum mismatch: applied=%s current=%s",
+					migration.version, appliedChecksum, checksum)
+			}
+			continue
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("read migration ledger %s: %w", migration.version, err)
+		}
+
+		tx, beginErr := conn.Begin(ctx)
+		if beginErr != nil {
+			return fmt.Errorf("begin migration %s: %w", migration.version, beginErr)
+		}
+		if _, err = tx.Exec(ctx, migration.sql); err != nil {
+			_ = tx.Rollback(ctx)
+			return fmt.Errorf("apply migration %s: %w", migration.version, err)
+		}
+		if _, err = tx.Exec(ctx,
+			"INSERT INTO schema_migrations(version, checksum) VALUES($1, $2)",
+			migration.version, checksum,
+		); err != nil {
+			_ = tx.Rollback(ctx)
+			return fmt.Errorf("record migration %s: %w", migration.version, err)
+		}
+		if err = tx.Commit(ctx); err != nil {
+			return fmt.Errorf("commit migration %s: %w", migration.version, err)
 		}
 	}
 	return nil
