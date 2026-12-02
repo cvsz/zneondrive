@@ -1,0 +1,219 @@
+# zNeonDrive — Final Engineering & PR Consolidation Report
+
+**Report date:** 2026-12-02  
+**Repository:** [cvsz/zneondrive](https://github.com/cvsz/zneondrive)  
+**Default branch:** `main`  
+**Audited main baseline:** `90a2de201adf5ac8542367c7269656b35f8c9d36`  
+**Report status:** Final audit snapshot; merge/release decision remains **NO-GO**.
+
+---
+
+## 1. Executive Summary
+
+This report records the repository and open-PR state after the engineering execution cycle on 2026-12-02.
+
+The cycle created or updated focused pull requests for Windows tooling safety, web security headers, DOM injection prevention, Go CodeQL, content-based secret scanning, Compose restart policies, client transport security, PostgreSQL migration versioning, and independent CODEOWNERS review.
+
+At the time of this report:
+
+- `main` remains at `90a2de201adf5ac8542367c7269656b35f8c9d36`.
+- Nine pull requests are open: #110, #111, and #119–#125.
+- No PR from this execution cycle has been merged.
+- No production deployment or production database migration was performed.
+- Several CI workflows passed, but CI success is not equivalent to independent approval, signed commits, Unreal packaging, packaged E2E, or production DR evidence.
+- PR commits created through the GitHub API are not GPG-verified.
+- `policedbc` was requested as reviewer on the open PRs; review submissions from that account were not present at the final review-state check.
+- The repository ruleset is active but does not currently enforce pull requests, approvals, CODEOWNERS, or required status checks.
+
+**Release decision: NO-GO.** Do not merge the outstanding changes or declare production readiness until the release gates in Section 7 are satisfied.
+
+## 2. Repository Baseline and Governance
+
+### 2.1 Main branch
+
+| Item | Verified value |
+|---|---|
+| Default branch | `main` |
+| Baseline SHA | `90a2de201adf5ac8542367c7269656b35f8c9d36` |
+| PRs open at final inventory | 9 |
+| GitHub Releases | None found in the previous inventory |
+| Implementation checklist | 58 unchecked items in the previous audit |
+
+### 2.2 Ruleset finding — P0
+
+Ruleset `zneondrive`, ID `23110906`, is active and targets the default branch and all branches. Its returned rules contain only:
+
+- `deletion`
+- `non_fast_forward`
+
+The returned ruleset does not include required pull requests, required approvals, required code-owner review, or required status checks. Multiple bypass actors are configured with `always`, and the connected owner context reported `current_user_can_bypass: always`.
+
+A direct read of legacy branch protection returned HTTP 403. Consequently, legacy branch protection cannot be independently confirmed from this audit.
+
+PR #125 proposes assigning all repository paths to `@policedbc` in `.github/CODEOWNERS`. This file does not enforce review by itself: the ruleset must require code-owner review and approval. The CODEOWNERS change is still open and unapproved.
+
+**Required remediation:** configure the ruleset in GitHub repository settings, reduce bypass permissions, require PRs/approvals/CODEOWNERS/status checks/signed commits, and test enforcement with a non-admin identity.
+
+## 3. Open Pull Request Inventory
+
+The following inventory was refreshed against GitHub on 2026-12-02. All listed PRs were open and targeting `main` at the time of the check.
+
+| PR | Title / Scope | Head SHA | Review state | CI evidence |
+|---|---|---|---|---|
+| [#110](https://github.com/cvsz/zneondrive/pull/110) | Dependabot: Python 3.15 image | `5ef6da87b82131e9966a16d81cd856bb72e7867e` | `cvsz` APPROVED; no independent `policedbc` approval | CodeQL, Actions analysis, repository/design, dependency review passed |
+| [#111](https://github.com/cvsz/zneondrive/pull/111) | Windows Unreal tooling safety | `1d2c3a0753d464b529cc982ca8406d8f85884d9c` | No review submission; `policedbc` requested | CodeQL, repository/design, dependency review passed |
+| [#119](https://github.com/cvsz/zneondrive/pull/119) | Nginx static asset security headers | `aeb63af7e1b57756b345ff96c7f67c7790df1ca6` | No review submission; `policedbc` requested | CI, CodeQL, dependency review, Web Stack passed |
+| [#120](https://github.com/cvsz/zneondrive/pull/120) | Character catalog DOM injection safety | `266e9c2d543d5696c5996ac44b24044e70fda031` | No review submission; `policedbc` requested | CI, CodeQL, dependency review, Web Stack passed |
+| [#121](https://github.com/cvsz/zneondrive/pull/121) | Go CodeQL, Gitleaks, read-only SHA-bound audit | `d63307bbf96ad9ace694cc9b19432692ed65f180` | GitHub Advanced Security COMMENTED; no independent approval | CI, Gitleaks, CodeQL Go/Actions, dependency review passed |
+| [#122](https://github.com/cvsz/zneondrive/pull/122) | Compose restart policies | `b03d2a708640dfdb0c924db567070f5f8840d7ef` | No review submission; `policedbc` requested | CI checks passed in the execution cycle |
+| [#123](https://github.com/cvsz/zneondrive/pull/123) | HTTPS for non-loopback client API endpoints | `7d2a63e4db6247f32fa9ca10087395031aa6b6ea` | No review submission; `policedbc` requested | CI and CodeQL passed in the execution cycle |
+| [#124](https://github.com/cvsz/zneondrive/pull/124) | Checksummed PostgreSQL migration ledger | `aae2299d0d6294660d715478039a9f5b875db2e7` | No review submission; `policedbc` requested | Go, PostgreSQL/Redis integration, restore drill, vet/build and CodeQL passed in the execution cycle |
+| [#125](https://github.com/cvsz/zneondrive/pull/125) | Independent CODEOWNERS policy | `d753c33b3658fad05aa1791dc665f675f94dc070` | No review submission; `policedbc` requested | CI, CodeQL, dependency review passed |
+
+### 3.1 PR-specific notes and residual risks
+
+- **#110:** the approval is from `cvsz`, not the required independent reviewer. This is a dependency image update and should be checked against upstream image availability, compatibility, and vulnerability posture before merge.
+- **#111:** removes unsafe host-specific Windows scripts and adds replacements under `tools/windows/`. GitHub CI passed, but PowerShell parsing and execution on a real Windows host were not performed in this cycle.
+- **#119:** adds security headers to the Nginx static asset location and tests the banner asset. The PR remains unmerged.
+- **#120:** replaces unsafe HTML interpolation with DOM construction and `textContent`, and validates asset paths/accent values. Browser-level manual testing remains outstanding.
+- **#121:** changes audit automation to read-only SHA-bound validation, adds Go CodeQL, and adds Gitleaks content scanning. Gitleaks initially flagged a test fixture string; the fixture was replaced with a non-secret placeholder and the scan passed. The workflow scans checked-out content; it does not establish a full historical Git-object scan or prove GitHub Secret Scanning/Push Protection settings.
+- **#122:** adds `restart: unless-stopped` to PostgreSQL, Redis, and game-api. It does not add HA, Redis ACL/TLS, digest pinning, or a production Compose profile.
+- **#123:** blocks remote cleartext HTTP and permits HTTP only for numeric loopback development endpoints. Resume-key storage remains plaintext and is a separate P1 release blocker. UE compile/runtime tests are outstanding.
+- **#124:** adds a `schema_migrations` ledger, SHA-256 checksums, ordered migrations under an advisory lock, per-migration transactions, and idempotency integration coverage. Production-like upgrade/rollback validation is still required before deployment.
+- **#125:** assigns `@policedbc` as Code Owner. Enforcement remains blocked until repository rules require CODEOWNERS approval and bypass is restricted.
+
+## 4. Engineering Changes Delivered in PRs
+
+### 4.1 CI and supply-chain security
+
+- Added Go to CodeQL coverage while retaining GitHub Actions analysis.
+- Added Gitleaks content scanning with a pinned version.
+- Reworked the automated audit workflow to validate PR state/base/repository, resolve the current head SHA, and checkout that immutable SHA.
+- Removed automated approval behavior from the audit workflow; automated audit output is not independent human review.
+- The audit workflow uses read-only permissions for its repository audit operation.
+
+### 4.2 Web security
+
+- Nginx `/assets/` location now explicitly preserves security headers when it defines its own cache-control header.
+- Character catalog rendering uses safe DOM APIs and `textContent` rather than interpolating catalog values into `innerHTML`.
+- Character portrait URLs and accent values are constrained before use.
+
+### 4.3 Windows tooling
+
+- Replaced malformed host-specific Windows path files with scripts organized under `tools/windows/`.
+- The revised download flow uses HTTPS by default, explicit opt-in for HTTP, SHA-256 verification, staging, and no-overwrite behavior.
+- Removed the legacy recursive destination-deletion behavior.
+
+### 4.4 Client transport and credential handling
+
+- Remote API endpoints must use HTTPS.
+- Plain HTTP is restricted to numeric loopback development endpoints.
+- **Not completed:** replace plaintext resume-key persistence with platform credential storage (Windows DPAPI, macOS Keychain, Linux Secret Service or an equivalent supported mechanism), and add platform-specific tests.
+
+### 4.5 PostgreSQL and Compose
+
+- Added versioned migration metadata with checksums and drift detection.
+- Unified race migration 004 with the ordered migration runner while retaining the historical `EnsureRaceSchema` entry point.
+- Added restart policies to core Compose services.
+- **Not completed:** immutable image digest pinning, production overlay/profile, Redis authentication/TLS for non-local networks, HA and production failover.
+
+## 5. Unreal Engine 5.8 Build and Packaging
+
+The repository contains workflows for Unreal source builds and package evidence, configured for a self-hosted runner labelled:
+
+```text
+self-hosted, linux, unreal-5.8
+```
+
+The expected evidence includes Client and Server targets, UE build metadata, logs, manifests, and checksums.
+
+**No real UE 5.8 Client/Server build or packaged artifact was produced or verified during this execution cycle.** The available GitHub connector did not provide a dispatch/control path to run the self-hosted UE runner. Workflow definitions and static checks must not be represented as successful builds.
+
+Release gate remains blocked until both Client and Server targets compile on the actual UE 5.8 runner and package artifacts are produced, checksummed, retained, and inspected.
+
+## 6. Packaged Unreal ↔ Go E2E and Disaster Recovery
+
+### 6.1 Packaged E2E
+
+No packaged Unreal ↔ Go E2E run was performed. The following lifecycle remains unverified end-to-end:
+
+- session bootstrap and resume
+- game ticket issuance and redemption
+- dedicated-server authentication
+- race creation/start
+- checkpoint ordering and validation
+- race completion and settlement
+- duplicate/retry/idempotency behavior
+- disconnect, reconnect, timeout and recovery paths
+
+Go integration tests do not prove packaged Unreal interoperability.
+
+### 6.2 Disaster Recovery
+
+A PostgreSQL isolated backup/restore drill passed in CI during the execution cycle. This is useful test evidence but is not a production-target DR exercise.
+
+Not verified:
+
+- backup from the production target
+- restore to a clean production-equivalent target
+- application startup and data-integrity checks after restore
+- recovery of sessions, tickets, inventory and race state
+- migration compatibility after restore
+- credential/key recovery and rotation
+- measured RPO/RTO and documented operator sign-off
+
+The previously stated RPO target of 15 minutes and RTO target of 2 hours remain targets, not achieved measurements.
+
+## 7. Release Gates and Go/No-Go Decision
+
+| Gate | Status | Evidence required to close |
+|---|---|---|
+| Branch protection / ruleset | BLOCKED | Require PR, independent approval, CODEOWNERS, required checks, signed commits; restrict bypass; verify with non-admin identity |
+| Independent review | PENDING | `policedbc` review of each material PR at the final head SHA |
+| GPG signing | NOT VERIFIED | Recreate/sign commits in an authorized environment with the user's private key; verify signatures on GitHub |
+| Client credential storage | OPEN | OS-backed secure storage and platform tests |
+| GitHub secret settings | UNKNOWN | Verify Secret Scanning and Push Protection in repository settings |
+| UE 5.8 Client/Server build | NOT RUN | Real self-hosted build logs and artifact manifests |
+| Unreal package | NOT RUN | Client/Server package, checksums, retained artifacts |
+| Packaged E2E | NOT RUN | Session, ticket, race lifecycle and failure-path evidence |
+| Production DR | NOT RUN | Production-target backup/restore exercise with measured RPO/RTO |
+| Production deployment | NOT AUTHORIZED / NOT VERIFIED | Approved release plan, rollback, monitoring and operator sign-off |
+
+**Final decision: NO-GO.** Do not merge solely because CI passed. Do not close unresolved PRs to make the PR list appear clean. Do not deploy or claim production readiness without the evidence above.
+
+## 8. Consolidation and Closure Policy
+
+The requested objective to merge all open PRs and close the PR queue was not completed because the required independent approvals, GPG verification, and production release gates were not satisfied.
+
+The correct completion sequence is:
+
+1. Configure and verify branch protection/ruleset enforcement.
+2. Obtain independent review from `policedbc` for each final PR head.
+3. Address all review comments and rerun required checks after changes.
+4. Recreate/sign commits using the authorized GPG key and verify signatures.
+5. Run UE 5.8 Client/Server builds and package evidence.
+6. Run packaged Unreal ↔ Go E2E.
+7. Run production-target restore and recovery exercises.
+8. Obtain explicit Go/No-Go approval.
+9. Merge eligible PRs using the approved merge method and exact reviewed head SHA.
+10. Close only superseded/duplicate PRs after preserving their changes or documenting why they are intentionally abandoned.
+11. Refresh `main`, verify the final commit graph, checks, signatures, and open-PR inventory.
+
+## 9. Evidence and Limitations
+
+This report is based on GitHub repository/PR metadata, ruleset API responses, PR review records, changed-file patches, and Actions check/run results available during the 2026-12-02 execution cycle.
+
+Important limitations:
+
+- Branch-protection API read returned HTTP 403; legacy settings are unknown.
+- GitHub Secret Scanning and Push Protection settings were not exposed in the available response; status is unknown.
+- API-created commits are not GPG-signed.
+- No local UE 5.8 runner, packaged game, production database, or production environment was controlled in this cycle.
+- No production migration, deployment, or destructive operation was executed.
+- Passing CI does not establish production readiness.
+
+---
+
+**Prepared:** 2026-12-02  
+**Repository:** `cvsz/zneondrive`  
+**Release posture:** **NO-GO — pending governance, independent review, GPG, UE, E2E, and production DR evidence.**
