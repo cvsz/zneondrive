@@ -217,3 +217,53 @@ Important limitations:
 **Prepared:** 2026-12-02  
 **Repository:** `cvsz/zneondrive`  
 **Release posture:** **NO-GO — pending governance, independent review, GPG, UE, E2E, and production DR evidence.**
+
+
+## 10. Follow-up Execution Update — 2026-12-02 17:27 Asia/Bangkok
+
+This addendum supersedes earlier review-state statements where the live metadata below differs.
+
+### 10.1 Live PR and review-state refresh
+
+All nine PRs remain open and target `main`. Current heads observed during this refresh:
+
+| PR | Current head SHA | Review submissions observed |
+|---|---|---|
+| #110 | `5ef6da87b82131e9966a16d81cd856bb72e7867e` | `cvsz` APPROVED only |
+| #111 | `1d2c3a0753d464b529cc982ca8406d8f85884d9c` | None |
+| #119 | `aeb63af7e1b57756b345ff96c7f67c7790df1ca6` | None |
+| #120 | `266e9c2d543d5696c5996ac44b24044e70fda031` | None |
+| #121 | `d63307bbf96ad9ace694cc9b19432692ed65f180` | GitHub Advanced Security COMMENTED only |
+| #122 | `b03d2a708640dfdb0c924db567070f5f8840d7ef` | None |
+| #123 | `7d2a63e4db6247f32fa9ca10087395031aa6b6ea` | None |
+| #124 | `aae2299d0d6294660d715478039a9f5b875db2e7` | None |
+| #125 | `ae3968079dfd382fb990642ac7eb1ffac240204b` | None |
+
+The combined-status endpoint returned no status entries for these nine head SHAs in this refresh. This is not evidence that required Actions checks passed; use the PR Checks/Actions UI or a checks-capable API permission to verify their current conclusions.
+
+### 10.2 Review follow-up comments posted
+
+Using the repository-owner `cvsz` connection, follow-up AI-assisted technical findings were posted as PR conversation comments (not formal approvals):
+
+- [PR #123 — URL parsing and transport boundary findings](https://github.com/cvsz/zneondrive/pull/123#issuecomment-7342610119)
+- [PR #121 — Action SHA pinning and historical secret scan findings](https://github.com/cvsz/zneondrive/pull/121#issuecomment-7342611016)
+- [PR #120 — Browser-level DOM/XSS test requirements](https://github.com/cvsz/zneondrive/pull/120#issuecomment-7342611814)
+
+The comments explicitly identify themselves as AI-assisted findings and do not claim human independent approval.
+
+### 10.3 Reviewer account write limitation
+
+The connected `policedbc` identity was verified for read access and used to inspect review history. A formal review submission attempt was rejected by the GitHub connector with `link_id must identify an eligible linked account`. Therefore no review, approval, or request-changes submission was created under `policedbc`. This limitation must be resolved through a valid reviewer write authorization/session; it must not be bypassed by submitting a review as `cvsz`.
+
+### 10.4 Current closure decision
+
+- PRs open: 9
+- PRs merged in this follow-up: 0
+- PRs closed in this follow-up: 0
+- New code commits created in this follow-up: 0
+- Formal independent approvals created: 0
+- Production deployment: none
+
+The earlier three technical findings have been recorded as PR comments, but no source remediation has been committed. The previous combined-status query returned empty arrays, so current CI state is unverified through that endpoint.
+
+**Release decision remains NO-GO.** Outstanding work includes implementing and testing the source fixes, resolving reviewer-account write access, verifying current required checks, configuring and testing ruleset enforcement, GPG-signing commits in an authorized environment, completing UE 5.8 Client/Server builds and package evidence, packaged Unreal-to-Go E2E, and production-target DR.
