@@ -51,7 +51,7 @@ func TestHTTPMetricsDoNotExposeAuthorizationOrDynamicIDs(t *testing.T) {
 	}))
 
 	req := httptest.NewRequest(http.MethodPost, "/v1/vehicles/vehicle-private-456/builds", nil)
-	req.Header.Set("Authorization", "Bearer super-secret-session-token")
+	req.Header.Set("Authorization", "Bearer test-only-placeholder")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
@@ -59,7 +59,7 @@ func TestHTTPMetricsDoNotExposeAuthorizationOrDynamicIDs(t *testing.T) {
 	metrics.Handler().ServeHTTP(metricsRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	body := metricsRec.Body.String()
 
-	for _, forbidden := range []string{"super-secret-session-token", "vehicle-private-456"} {
+	for _, forbidden := range []string{"test-only-placeholder", "vehicle-private-456"} {
 		if strings.Contains(body, forbidden) {
 			t.Fatalf("metrics exposed sensitive/dynamic value %q", forbidden)
 		}
