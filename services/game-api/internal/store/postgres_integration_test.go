@@ -28,6 +28,16 @@ func TestPostgresInventoryBlueprintAndRebuildState(t *testing.T) {
 	if err = db.EnsureSchema(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if err = db.EnsureSchema(ctx); err != nil {
+		t.Fatalf("reapplying schema must be idempotent: %v", err)
+	}
+	var migrationCount int
+	if err = db.pool.QueryRow(ctx, "SELECT count(*) FROM schema_migrations").Scan(&migrationCount); err != nil {
+		t.Fatalf("read schema migration ledger: %v", err)
+	}
+	if migrationCount != 4 {
+		t.Fatalf("expected four versioned migrations, got %d", migrationCount)
+	}
 
 	resumeKey, err := core.NewSecret()
 	if err != nil {
