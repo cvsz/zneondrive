@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 
@@ -10,14 +9,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-//go:embed migrations/004_race_runtime.sql
-var raceMigrationSQL string
-
+// EnsureRaceSchema is retained for callers using the historical API.
+// Race schema migration 004 is now applied atomically by EnsureSchema.
 func (p *Postgres) EnsureRaceSchema(ctx context.Context) error {
-	if _, err := p.pool.Exec(ctx, raceMigrationSQL); err != nil {
-		return fmt.Errorf("apply race schema 004_race_runtime: %w", err)
-	}
-	return nil
+	return p.EnsureSchema(ctx)
 }
 
 func (p *Postgres) StartRace(ctx context.Context, accountID, vehicleID, raceID, operationID string) (core.RaceInstance, error) {
