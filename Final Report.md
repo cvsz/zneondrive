@@ -361,3 +361,40 @@ These are Actions run conclusions observed from GitHub for the listed heads. Unr
 - No production migration or deployment was performed.
 
 **Merge decision remains NO-GO until human review and the required governance/signature checks are satisfied.**
+
+
+## 13. Final CI Refresh — 2026-12-04
+
+### 13.1 Latest PR-head workflow conclusions
+
+| PR | Head SHA | CI | CodeQL | Dependency Review | Additional workflow |
+|---|---|---|---|---|---|
+| #110 | cfced874fb4280c33c630735967ed2c6eefc598b | SUCCESS | IN PROGRESS | SUCCESS | Design Validation Image SUCCESS |
+| #111 | eb83204681fe74ebadf3e245943a7cb283c5eec3 | SUCCESS | SUCCESS | SUCCESS | Windows Tooling Safety SUCCESS |
+| #119 | aeb63af7e1b57756b345ff96c7f67c7790df1ca6 | SUCCESS | SUCCESS | SUCCESS | Web Stack SUCCESS |
+| #120 | 8af17ec7304eea538251be18f07e0ce33dc98ba0 | SUCCESS | SUCCESS | SUCCESS | Web Stack SUCCESS |
+| #121 | 6fc30c6445abed1b0df776c2d76e988eb5d86e6c | SUCCESS | SUCCESS | SUCCESS | Runtime Go SUCCESS |
+| #122 | b03d2a708640dfdb0c924db567070f5f8840d7ef | SUCCESS | SUCCESS | SUCCESS | Runtime Go SUCCESS; Web Stack SUCCESS |
+| #123 | 4ab9b778bff9a5bacd1a6378f3bf823c7d14b1df | SUCCESS | SUCCESS | SUCCESS | Unreal automation test source added; not executed on a UE 5.8 runner |
+| #124 | 164bba04e94f42bd245ef846be1737d3c5c00b9a | SUCCESS | SUCCESS | SUCCESS | Runtime Go/PostgreSQL integration and restore drill SUCCESS |
+| #125 | 1ea126d521efe076fa4d5a1a0f9ba1321df567f9 | SUCCESS | SUCCESS | SUCCESS | Documentation and CODEOWNERS change |
+
+### 13.2 Reviewer and merge state
+
+- Latest metadata refresh confirms all nine PRs remain OPEN and target main.
+- All nine PRs have policedbc listed as a requested reviewer after remediation.
+- No PR is merged.
+- The existing policedbc review records on #120, #121 and #123 still show CHANGES_REQUESTED from the earlier AI-assisted review. The source changes were pushed afterward; a fresh reviewer decision at the latest head is still required.
+- PR #110 has a cvsz approval, which is not an independent approval.
+- No human independent approval is verified on any of the nine current heads.
+
+### 13.3 Remaining blockers
+
+1. Await CodeQL completion for #110.
+2. Obtain genuine independent human review/approval from policedbc at each final head; the assistant will not manufacture an approval.
+3. Enforce and verify ruleset requirements for pull requests, approvals, CODEOWNERS and required checks, with bypass actors restricted. The connected GitHub toolset does not expose a ruleset/branch-protection mutation operation.
+4. Obtain GPG-signed commits using the authorized private signing key and verify signatures. GitHub Contents API commits created in this execution are not GPG-verified.
+5. Run the Unreal Engine 5.8 Client/Server build and packaged E2E on the actual UE runner.
+6. Complete production-target DR verification before any production release.
+
+**Merge status: BLOCKED by independent approval, ruleset enforcement and GPG verification. No merge or bypass was performed.**
