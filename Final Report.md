@@ -320,3 +320,44 @@ The combined commit-status endpoint returned an empty status list for all nine c
 - No Unreal 5.8 build, packaged E2E, or production DR exercise was run.
 
 **Decision: NO-GO.** Do not merge or close these PRs as a batch. Remediate the requested changes on their respective branches, obtain genuine independent human review at the resulting exact head SHAs, verify required checks and signed commits, then merge only eligible PRs through the configured protections.
+
+
+## 12. Follow-up Remediation — 2026-12-04
+
+### 12.1 Source and test changes pushed to existing PR branches
+
+| PR | Branch | Remediation commit(s) | Change |
+|---|---|---|---|
+| #111 | security/windows-tooling-cleanup-20261202 | c3f0f5ab3f62e1e4cae4043dc61085cd21197fb3, eb83204681fe74ebadf3e245943a7cb283c5eec3 | Added a Windows-hosted PowerShell parser and safe-failure workflow. It exercises existing-destination refusal, bad-digest failure, WhatIf, and HTTP-default rejection without downloading or changing a real UE installation. |
+| #120 | security/web-character-dom-safety-20261202 | d90155f69b51975b0824f2ef6279951c146cb4ce, 5938b3b95acfcaee39363a9c0099eaaad70f7192, 1fd115b3a7400f1652dcb3d5527d7f374eac8fb8, 8af17ec7304eea538251be18f07e0ce33dc98ba0 | Added Node runtime tests for portrait URL validation; rejected encoded separators/dot segments, backslashes, query/fragment, non-image extensions and oversized values; corrected escaped JavaScript template literals that caused a CI SyntaxError. |
+| #121 | security/ci-go-codeql-secret-audit-20261202 | b988a7eb3de431a987816cb69766db7303cb1ef5, 9e4f1c81668ddb52daa10a91ad190dd59e84d1b5, 6fc30c6445abed1b0df776c2d76e988eb5d86e6c | Pinned checkout, setup-go, setup-python and CodeQL actions to full commit SHAs resolved from their upstream release commits. |
+| #123 | security/client-transport-policy-20261202 | 6d00ca3fe80e888f0c3b0b8f19b688de018727db, ec9fc167325373e48076da79139f8576cf5bf3db, 4238786d466e4112c7120b1625befcaf0a898351, d817f2e7607c02f53de94ff8959861f7ad6ebcb2 | Replaced loose authority-prefix checks with host/port validation and IPv6 literal checks; added Unreal automation test cases for malformed authorities, loopback, ports, user-info and schemes. |
+| #124 | db/versioned-migration-ledger-20261202 | 164bba04e94f42bd245ef846be1737d3c5c00b9a | Added PostgreSQL integration checks for concurrent startup serialization and checksum-drift rejection, restoring the fixture checksum afterward. |
+
+### 12.2 Actions results observed at this refresh
+
+| PR | Workflow evidence at latest observed head | State |
+|---|---|---|
+| #110 | CI, CodeQL, Dependency Review | SUCCESS |
+| #111 | CI, CodeQL, Dependency Review, Windows Tooling Safety | IN PROGRESS |
+| #119 | CI, CodeQL, Dependency Review, Web Stack | SUCCESS |
+| #120 | CI, CodeQL, Dependency Review, Web Stack | SUCCESS |
+| #121 | CI, CodeQL, Dependency Review | SUCCESS; Runtime Go IN PROGRESS |
+| #122 | CI, CodeQL, Dependency Review, Runtime Go, Web Stack | SUCCESS |
+| #123 | CI, CodeQL, Dependency Review | SUCCESS |
+| #124 | CI, CodeQL, Dependency Review | SUCCESS; Runtime Go IN PROGRESS |
+| #125 | CI, CodeQL, Dependency Review | SUCCESS |
+
+These are Actions run conclusions observed from GitHub for the listed heads. Unreal automation tests are not proven executed merely by the generic CI result; a real UE 5.8 toolchain runner is still required.
+
+### 12.3 Remaining gates
+
+- Genuine human independent approval from policedbc at the final PR heads is still required. Assistant-generated review submissions through that linked identity are not human approvals.
+- Ruleset enforcement of required PRs, approvals, CODEOWNERS and status checks, plus bypass restrictions, is still not verified or changed through the available GitHub tools.
+- GPG signing of the API-created commits is not verified.
+- The Windows PowerShell workflow is still running at the time of this report snapshot; its result must be refreshed.
+- Runtime Go / PostgreSQL workflows for #121 and #124 were still running at the time of this snapshot.
+- Unreal Engine 5.8 Client/Server build, packaged game E2E and production-target DR remain unverified.
+- No production migration or deployment was performed.
+
+**Merge decision remains NO-GO until human review and the required governance/signature checks are satisfied.**
