@@ -1,0 +1,30 @@
+name: Windows Tooling Safety
+
+on:
+  pull_request:
+    paths:
+      - "tools/windows/**"
+      - "tests/windows/**"
+      - ".github/workflows/windows-tooling.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-tooling-safety
+  cancel-in-progress: true
+
+jobs:
+  powershell-parser-and-safety:
+    name: PowerShell parser and safe-failure tests
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Parse and exercise Windows tooling
+        shell: pwsh
+        run: ./tests/windows/validate-tooling.ps1
