@@ -15,6 +15,10 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
+
 namespace
 {
 TSharedRef<IHttpRequest, ESPMode::ThreadSafe> NewJsonRequest(
@@ -243,6 +247,58 @@ bool ParseJsonObject(const FHttpResponsePtr& Response, TSharedPtr<FJsonObject>& 
     return FJsonSerializer::Deserialize(Reader, OutObject) && OutObject.IsValid();
 }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FNDServiceBaseUrlValidationTest,
+    "NeonDrive.Security.ServiceBaseUrlValidation",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FNDServiceBaseUrlValidationTest::RunTest(const FString& Parameters)
+{
+    struct FUrlCase
+    {
+        const TCHAR* Url;
+        bool bExpected;
+    };
+
+    const FUrlCase Cases[] =
+    {
+        { TEXT("https://api.example.com"), true },
+        { TEXT("https://api.example.com:443/v1"), true },
+        { TEXT("https://[2001:db8::1]:8443/v1"), true },
+        { TEXT("https://:443/v1"), false },
+        { TEXT("https://api.example.com:0"), false },
+        { TEXT("https://api.example.com:65536"), false },
+        { TEXT("https://api.example.com:443:80"), false },
+        { TEXT("https://-bad.example.com"), false },
+        { TEXT("https://bad..example.com"), false },
+        { TEXT("https://[not-ipv6]"), false },
+        { TEXT("https://[2001:::1]"), false },
+        { TEXT("http://127.0.0.1"), true },
+        { TEXT("http://127.0.0.1:8080/v1"), true },
+        { TEXT("http://127.0.0.1:0"), false },
+        { TEXT("http://127.0.0.1:99999"), false },
+        { TEXT("http://127.0.0.1:80.evil"), false },
+        { TEXT("http://127.0.0.1.evil"), false },
+        { TEXT("http://localhost"), false },
+        { TEXT("http://[::1]"), true },
+        { TEXT("http://[::1]:8080"), true },
+        { TEXT("http://[::1]:bad"), false },
+        { TEXT("http://user@127.0.0.1"), false },
+        { TEXT("http://127.0.0.1?@evil"), false },
+        { TEXT("ftp://127.0.0.1"), false },
+        { TEXT("https://api.example.com#fragment"), true },
+    };
+
+    for (const FUrlCase& Case : Cases)
+    {
+        TestEqual(FString(Case.Url), IsAllowedServiceBaseUrl(Case.Url), Case.bExpected);
+    }
+    return true;
+}
+#endif
 
 void UNDServiceSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
