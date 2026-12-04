@@ -67,7 +67,7 @@ bool IsValidHostName(const FString& Host)
     }
 
     TArray<FString> Labels;
-    Host.ParseIntoArray(Labels, TEXT("."), true);
+    Host.ParseIntoArray(Labels, TEXT("."), false);
     if (Labels.Num() == 0)
     {
         return false;
@@ -96,7 +96,10 @@ bool IsValidHostName(const FString& Host)
 
 bool IsValidIPv6Literal(const FString& Host)
 {
-    if (!Host.Contains(TEXT(":")))
+    if (!Host.Contains(TEXT(":")) ||
+        (Host.StartsWith(TEXT(":")) && !Host.StartsWith(TEXT("::"))) ||
+        (Host.EndsWith(TEXT(":")) && !Host.EndsWith(TEXT("::"))) ||
+        Host.Contains(TEXT(":::")))
     {
         return false;
     }
