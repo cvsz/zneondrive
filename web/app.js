@@ -30,13 +30,33 @@ $("#year").textContent = String(new Date().getFullYear());
 checkStatus();
 
 function safePortraitPath(value) {
-  if (typeof value !== "string" || value.length === 0) return null;
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > 512 ||
+    !value.startsWith("/assets/characters/") ||
+    /[\\\\?#\\u0000-\\u001f\\u007f]/.test(value) ||
+    /%(?:2f|5c|2e)/i.test(value)
+  ) {
+    return null;
+  }
 
   try {
     const url = new URL(value, window.location.origin);
     if (url.origin !== window.location.origin) return null;
-    if (!url.pathname.startsWith("/assets/characters/")) return null;
-    if (!/\.(png|jpe?g|webp|avif)$/i.test(url.pathname)) return null;
+    if (url.search || url.hash) return null;
+    if (url.pathname !== value) return null;
+
+    const decodedPath = decodeURIComponent(url.pathname);
+    if (
+      decodedPath.includes("\\\\") ||
+      decodedPath.split("/").some((segment) => segment === "." || segment === "..")
+    ) {
+      return null;
+    }
+    if (!/^\\/assets\\/characters\\/[a-z0-9_-]+\\.(png|jpe?g|webp|avif)$/i.test(decodedPath)) {
+      return null;
+    }
     return url.pathname;
   } catch {
     return null;
