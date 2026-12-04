@@ -1,0 +1,29 @@
+name: Design Validation Image
+
+on:
+  pull_request:
+    paths:
+      - "Dockerfile"
+      - "design/**"
+      - "tools/validate_design.py"
+      - ".github/workflows/design-validation-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-run:
+    name: Build and execute design validation image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Build validation image
+        run: docker build --pull --tag zneondrive-design-validation:pr .
+
+      - name: Execute design validation
+        run: docker run --rm zneondrive-design-validation:pr
