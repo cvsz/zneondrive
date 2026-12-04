@@ -58,18 +58,104 @@ bool IsValidPort(const FString& Port)
     return Value > 0;
 }
 
-bool IsValidAuthority(const FString& Authority)
+bool IsValidHostName(const FString& Host)
 {
-    if (Authority.IsEmpty() || Authority.Contains(TEXT("@")) ||
-        Authority.Contains(TEXT(" ")) || Authority.Contains(TEXT("\\t")) ||
-        Authority.Contains(TEXT("\\r")) || Authority.Contains(TEXT("\\n")) ||
-        Authority.Contains(TEXT("?")) || Authority.Contains(TEXT("#")) ||
-        Authority.Contains(TEXT("\\\\")))
+    if (Host.IsEmpty() || Host.Len() > 253 ||
+        Host.StartsWith(TEXT(".")) || Host.EndsWith(TEXT(".")))
     {
         return false;
     }
 
-    // Bracketed IPv6 authority: [address] or [address]:port.
+    TArray<FString> Labels;
+    Host.ParseIntoArray(Labels, TEXT("."), true);
+    if (Labels.Num() == 0)
+    {
+        return false;
+    }
+
+    for (const FString& Label : Labels)
+    {
+        if (Label.IsEmpty() || Label.Len() > 63 ||
+            Label.StartsWith(TEXT("-")) || Label.EndsWith(TEXT("-")))
+        {
+            return false;
+        }
+        for (const TCHAR Character : Label)
+        {
+            const bool bAlphaNumeric =
+                (Character >= TEXT('a') && Character <= TEXT('z')) ||
+                (Character >= TEXT('0') && Character <= TEXT('9'));
+            if (!bAlphaNumeric && Character != TEXT('-'))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool IsValidIPv6Literal(const FString& Host)
+{
+    if (!Host.Contains(TEXT(":")))
+    {
+        return false;
+    }
+
+    int32 GroupCount = 0;
+    bool bHasCompression = false;
+    int32 Start = 0;
+    while (Start < Host.Len())
+    {
+        const int32 Separator = Host.Find(TEXT(":"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Start);
+        const int32 End = Separator == INDEX_NONE ? Host.Len() : Separator;
+        const FString Group = Host.Mid(Start, End - Start);
+        if (!Group.IsEmpty())
+        {
+            if (Group.Len() > 4)
+            {
+                return false;
+            }
+            for (const TCHAR Character : Group)
+            {
+                const bool bHex =
+                    (Character >= TEXT('0') && Character <= TEXT('9')) ||
+                    (Character >= TEXT('a') && Character <= TEXT('f'));
+                if (!bHex)
+                {
+                    return false;
+                }
+            }
+            ++GroupCount;
+        }
+        else if (Start != 0 && Separator != INDEX_NONE)
+        {
+            if (bHasCompression)
+            {
+                return false;
+            }
+            bHasCompression = true;
+        }
+
+        if (Separator == INDEX_NONE)
+        {
+            break;
+        }
+        Start = Separator + 1;
+    }
+    return bHasCompression ? GroupCount < 8 : GroupCount == 8;
+}
+
+bool IsValidAuthority(const FString& Authority)
+{
+    if (Authority.IsEmpty() || Authority.Contains(TEXT("@")) ||
+        Authority.Contains(TEXT(" ")) || Authority.Contains(TEXT("\t")) ||
+        Authority.Contains(TEXT("\r")) || Authority.Contains(TEXT("\n")) ||
+        Authority.Contains(TEXT("?")) || Authority.Contains(TEXT("#")) ||
+        Authority.Contains(TEXT("\\")))
+    {
+        return false;
+    }
+
     if (Authority.StartsWith(TEXT("[")))
     {
         const int32 ClosingBracket = Authority.Find(TEXT("]"));
@@ -78,29 +164,23 @@ bool IsValidAuthority(const FString& Authority)
             return false;
         }
         const FString Host = Authority.Mid(1, ClosingBracket - 1);
-        if (Host != TEXT("::1"))
-        {
-            // HTTPS may use other IPv6 hosts, but validate the literal shape.
-            if (!Host.Contains(TEXT(":")))
-            {
-                return false;
-            }
-        }
         const FString Suffix = Authority.Mid(ClosingBracket + 1);
-        return Suffix.IsEmpty() ||
-            (Suffix.StartsWith(TEXT(":")) && IsValidPort(Suffix.Mid(1)));
+        return IsValidIPv6Literal(Host) &&
+            (Suffix.IsEmpty() ||
+                (Suffix.StartsWith(TEXT(":")) && IsValidPort(Suffix.Mid(1))));
     }
 
     const int32 FirstColon = Authority.Find(TEXT(":"));
     if (FirstColon == INDEX_NONE)
     {
-        return true;
+        return IsValidHostName(Authority);
     }
     if (Authority.Find(TEXT(":"), ESearchCase::CaseSensitive, ESearchDir::FromStart, FirstColon + 1) != INDEX_NONE)
     {
         return false;
     }
-    return IsValidPort(Authority.Mid(FirstColon + 1));
+    const FString Host = Authority.Left(FirstColon);
+    return IsValidHostName(Host) && IsValidPort(Authority.Mid(FirstColon + 1));
 }
 
 bool IsAllowedServiceBaseUrl(const FString& Url)
@@ -114,9 +194,9 @@ bool IsAllowedServiceBaseUrl(const FString& Url)
 
     const FString Remainder = Url.Mid(bHttps ? 8 : 7);
     int32 AuthorityEnd = Remainder.Len();
-    for (const TCHAR Delimiter : { TEXT('/'), TEXT('?'), TEXT('#') })
+    for (const TCHAR* Delimiter : { TEXT("/"), TEXT("?"), TEXT("#") })
     {
-        const int32 Position = Remainder.Find(FString(1, &Delimiter));
+        const int32 Position = Remainder.Find(Delimiter);
         if (Position != INDEX_NONE && Position < AuthorityEnd)
         {
             AuthorityEnd = Position;
@@ -149,7 +229,6 @@ bool IsAllowedServiceBaseUrl(const FString& Url)
     }
     return false;
 }
-
 bool ParseJsonObject(const FHttpResponsePtr& Response, TSharedPtr<FJsonObject>& OutObject)
 {
     if (!Response.IsValid())
