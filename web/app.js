@@ -35,7 +35,7 @@ function safePortraitPath(value) {
     value.length === 0 ||
     value.length > 512 ||
     !value.startsWith("/assets/characters/") ||
-    /[\\\\?#\\u0000-\\u001f\\u007f]/.test(value) ||
+    /[\\?#\u0000-\u001f\u007f]/.test(value) ||
     /%(?:2f|5c|2e)/i.test(value)
   ) {
     return null;
@@ -49,12 +49,12 @@ function safePortraitPath(value) {
 
     const decodedPath = decodeURIComponent(url.pathname);
     if (
-      decodedPath.includes("\\\\") ||
+      decodedPath.includes("\\") ||
       decodedPath.split("/").some((segment) => segment === "." || segment === "..")
     ) {
       return null;
     }
-    if (!/^\\/assets\\/characters\\/[a-z0-9_-]+\\.(png|jpe?g|webp|avif)$/i.test(decodedPath)) {
+    if (!/^\/assets\/characters\/[a-z0-9_-]+\.(png|jpe?g|webp|avif)$/i.test(decodedPath)) {
       return null;
     }
     return url.pathname;
@@ -62,7 +62,6 @@ function safePortraitPath(value) {
     return null;
   }
 }
-
 function appendTextElement(parent, tagName, className, value) {
   const element = document.createElement(tagName);
   if (className) element.className = className;
