@@ -198,10 +198,15 @@ bool IsAllowedServiceBaseUrl(const FString& Url)
     {
         return false;
     }
+    // A service base URL must not carry request-specific query or fragment data.
+    if (Url.Contains(TEXT("?")) || Url.Contains(TEXT("#")))
+    {
+        return false;
+    }
 
     const FString Remainder = Url.Mid(bHttps ? 8 : 7);
     int32 AuthorityEnd = Remainder.Len();
-    for (const TCHAR* Delimiter : { TEXT("/"), TEXT("?"), TEXT("#") })
+    for (const TCHAR* Delimiter : { TEXT("/") })
     {
         const int32 Position = Remainder.Find(Delimiter);
         if (Position != INDEX_NONE && Position < AuthorityEnd)
@@ -289,7 +294,7 @@ bool FNDServiceBaseUrlValidationTest::RunTest(const FString& Parameters)
         { TEXT("http://user@127.0.0.1"), false },
         { TEXT("http://127.0.0.1?@evil"), false },
         { TEXT("ftp://127.0.0.1"), false },
-        { TEXT("https://api.example.com#fragment"), true },
+        { TEXT("https://api.example.com#fragment"), false },
     };
 
     for (const FUrlCase& Case : Cases)
