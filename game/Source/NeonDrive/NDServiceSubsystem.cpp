@@ -15,6 +15,10 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#endif
+
 namespace
 {
 TSharedRef<IHttpRequest, ESPMode::ThreadSafe> NewJsonRequest(
@@ -34,6 +38,209 @@ TSharedRef<IHttpRequest, ESPMode::ThreadSafe> NewJsonRequest(
     return Request;
 }
 
+
+bool IsValidPort(const FString& Port)
+{
+    if (Port.IsEmpty())
+    {
+        return false;
+    }
+
+    int32 Value = 0;
+    for (const TCHAR Character : Port)
+    {
+        if (Character < TEXT('0') || Character > TEXT('9'))
+        {
+            return false;
+        }
+        Value = Value * 10 + (Character - TEXT('0'));
+        if (Value > 65535)
+        {
+            return false;
+        }
+    }
+    return Value > 0;
+}
+
+bool IsValidHostName(const FString& Host)
+{
+    if (Host.IsEmpty() || Host.Len() > 253 ||
+        Host.StartsWith(TEXT(".")) || Host.EndsWith(TEXT(".")))
+    {
+        return false;
+    }
+
+    TArray<FString> Labels;
+    Host.ParseIntoArray(Labels, TEXT("."), false);
+    if (Labels.Num() == 0)
+    {
+        return false;
+    }
+
+    for (const FString& Label : Labels)
+    {
+        if (Label.IsEmpty() || Label.Len() > 63 ||
+            Label.StartsWith(TEXT("-")) || Label.EndsWith(TEXT("-")))
+        {
+            return false;
+        }
+        for (const TCHAR Character : Label)
+        {
+            const bool bAlphaNumeric =
+                (Character >= TEXT('a') && Character <= TEXT('z')) ||
+                (Character >= TEXT('0') && Character <= TEXT('9'));
+            if (!bAlphaNumeric && Character != TEXT('-'))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool IsValidIPv6Literal(const FString& Host)
+{
+    if (!Host.Contains(TEXT(":")) ||
+        (Host.StartsWith(TEXT(":")) && !Host.StartsWith(TEXT("::"))) ||
+        (Host.EndsWith(TEXT(":")) && !Host.EndsWith(TEXT("::"))) ||
+        Host.Contains(TEXT(":::")))
+    {
+        return false;
+    }
+
+    int32 GroupCount = 0;
+    bool bHasCompression = false;
+    int32 Start = 0;
+    while (Start < Host.Len())
+    {
+        const int32 Separator = Host.Find(TEXT(":"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Start);
+        const int32 End = Separator == INDEX_NONE ? Host.Len() : Separator;
+        const FString Group = Host.Mid(Start, End - Start);
+        if (!Group.IsEmpty())
+        {
+            if (Group.Len() > 4)
+            {
+                return false;
+            }
+            for (const TCHAR Character : Group)
+            {
+                const bool bHex =
+                    (Character >= TEXT('0') && Character <= TEXT('9')) ||
+                    (Character >= TEXT('a') && Character <= TEXT('f'));
+                if (!bHex)
+                {
+                    return false;
+                }
+            }
+            ++GroupCount;
+        }
+        else if (Start != 0 && Separator != INDEX_NONE)
+        {
+            if (bHasCompression)
+            {
+                return false;
+            }
+            bHasCompression = true;
+        }
+
+        if (Separator == INDEX_NONE)
+        {
+            break;
+        }
+        Start = Separator + 1;
+    }
+    return bHasCompression ? GroupCount < 8 : GroupCount == 8;
+}
+
+bool IsValidAuthority(const FString& Authority)
+{
+    if (Authority.IsEmpty() || Authority.Contains(TEXT("@")) ||
+        Authority.Contains(TEXT(" ")) || Authority.Contains(TEXT("\t")) ||
+        Authority.Contains(TEXT("\r")) || Authority.Contains(TEXT("\n")) ||
+        Authority.Contains(TEXT("?")) || Authority.Contains(TEXT("#")) ||
+        Authority.Contains(TEXT("\\")))
+    {
+        return false;
+    }
+
+    if (Authority.StartsWith(TEXT("[")))
+    {
+        const int32 ClosingBracket = Authority.Find(TEXT("]"));
+        if (ClosingBracket <= 1)
+        {
+            return false;
+        }
+        const FString Host = Authority.Mid(1, ClosingBracket - 1);
+        const FString Suffix = Authority.Mid(ClosingBracket + 1);
+        return IsValidIPv6Literal(Host) &&
+            (Suffix.IsEmpty() ||
+                (Suffix.StartsWith(TEXT(":")) && IsValidPort(Suffix.Mid(1))));
+    }
+
+    const int32 FirstColon = Authority.Find(TEXT(":"));
+    if (FirstColon == INDEX_NONE)
+    {
+        return IsValidHostName(Authority);
+    }
+    if (Authority.Find(TEXT(":"), ESearchCase::CaseSensitive, ESearchDir::FromStart, FirstColon + 1) != INDEX_NONE)
+    {
+        return false;
+    }
+    const FString Host = Authority.Left(FirstColon);
+    return IsValidHostName(Host) && IsValidPort(Authority.Mid(FirstColon + 1));
+}
+
+bool IsAllowedServiceBaseUrl(const FString& Url)
+{
+    const bool bHttps = Url.StartsWith(TEXT("https://"), ESearchCase::IgnoreCase);
+    const bool bHttp = Url.StartsWith(TEXT("http://"), ESearchCase::IgnoreCase);
+    if (!bHttps && !bHttp)
+    {
+        return false;
+    }
+    // A service base URL must not carry request-specific query or fragment data.
+    if (Url.Contains(TEXT("?")) || Url.Contains(TEXT("#")))
+    {
+        return false;
+    }
+
+    const FString Remainder = Url.Mid(bHttps ? 8 : 7);
+    int32 AuthorityEnd = Remainder.Len();
+    for (const TCHAR* Delimiter : { TEXT("/") })
+    {
+        const int32 Position = Remainder.Find(Delimiter);
+        if (Position != INDEX_NONE && Position < AuthorityEnd)
+        {
+            AuthorityEnd = Position;
+        }
+    }
+    const FString Authority = Remainder.Left(AuthorityEnd).ToLower();
+    if (!IsValidAuthority(Authority))
+    {
+        return false;
+    }
+
+    if (bHttps)
+    {
+        return true;
+    }
+
+    // Plain HTTP is permitted only for numeric loopback development endpoints.
+    // Do not allow localhost hostnames because local name resolution can be overridden.
+    if (Authority == TEXT("127.0.0.1") || Authority == TEXT("[::1]"))
+    {
+        return true;
+    }
+    if (Authority.StartsWith(TEXT("127.0.0.1:")))
+    {
+        return IsValidPort(Authority.Mid(10));
+    }
+    if (Authority.StartsWith(TEXT("[::1]:")))
+    {
+        return IsValidPort(Authority.Mid(6));
+    }
+    return false;
+}
 bool ParseJsonObject(const FHttpResponsePtr& Response, TSharedPtr<FJsonObject>& OutObject)
 {
     if (!Response.IsValid())
@@ -45,6 +252,58 @@ bool ParseJsonObject(const FHttpResponsePtr& Response, TSharedPtr<FJsonObject>& 
     return FJsonSerializer::Deserialize(Reader, OutObject) && OutObject.IsValid();
 }
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+    FNDServiceBaseUrlValidationTest,
+    "NeonDrive.Security.ServiceBaseUrlValidation",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter
+)
+
+bool FNDServiceBaseUrlValidationTest::RunTest(const FString& Parameters)
+{
+    struct FUrlCase
+    {
+        const TCHAR* Url;
+        bool bExpected;
+    };
+
+    const FUrlCase Cases[] =
+    {
+        { TEXT("https://api.example.com"), true },
+        { TEXT("https://api.example.com:443/v1"), true },
+        { TEXT("https://[2001:db8::1]:8443/v1"), true },
+        { TEXT("https://:443/v1"), false },
+        { TEXT("https://api.example.com:0"), false },
+        { TEXT("https://api.example.com:65536"), false },
+        { TEXT("https://api.example.com:443:80"), false },
+        { TEXT("https://-bad.example.com"), false },
+        { TEXT("https://bad..example.com"), false },
+        { TEXT("https://[not-ipv6]"), false },
+        { TEXT("https://[2001:::1]"), false },
+        { TEXT("http://127.0.0.1"), true },
+        { TEXT("http://127.0.0.1:8080/v1"), true },
+        { TEXT("http://127.0.0.1:0"), false },
+        { TEXT("http://127.0.0.1:99999"), false },
+        { TEXT("http://127.0.0.1:80.evil"), false },
+        { TEXT("http://127.0.0.1.evil"), false },
+        { TEXT("http://localhost"), false },
+        { TEXT("http://[::1]"), true },
+        { TEXT("http://[::1]:8080"), true },
+        { TEXT("http://[::1]:bad"), false },
+        { TEXT("http://user@127.0.0.1"), false },
+        { TEXT("http://127.0.0.1?@evil"), false },
+        { TEXT("ftp://127.0.0.1"), false },
+        { TEXT("https://api.example.com#fragment"), false },
+    };
+
+    for (const FUrlCase& Case : Cases)
+    {
+        TestEqual(FString(Case.Url), IsAllowedServiceBaseUrl(Case.Url), Case.bExpected);
+    }
+    return true;
+}
+#endif
 
 void UNDServiceSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -78,6 +337,14 @@ void UNDServiceSubsystem::Initialize(FSubsystemCollectionBase& Collection)
     }
 
     ServiceBaseUrl.RemoveFromEnd(TEXT("/"));
+
+    if (!IsAllowedServiceBaseUrl(ServiceBaseUrl))
+    {
+        SessionToken.Empty();
+        ResumeKey.Empty();
+        BroadcastError(TEXT("insecure_service_url"));
+        return;
+    }
 
     LoadResumeKey();
     BootstrapOrResume();
