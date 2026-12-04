@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"sync"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +29,65 @@ func TestPostgresInventoryBlueprintAndRebuildState(t *testing.T) {
 	defer db.Close()
 	if err = db.EnsureSchema(ctx); err != nil {
 		t.Fatal(err)
+	}
+	if err = db.EnsureSchema(ctx); err != nil {
+		t.Fatalf("reapplying schema must be idempotent: %v", err)
+	}
+	var migrationCount int
+	if err = db.pool.QueryRow(ctx, "SELECT count(*) FROM schema_migrations").Scan(&migrationCount); err != nil {
+		t.Fatalf("read schema migration ledger: %v", err)
+	}
+
+	if migrationCount != 4 {
+		t.Fatalf("expected four versioned migrations, got %d", migrationCount)
+	}
+
+	// Concurrent service startup must serialize through the session advisory lock.
+	const concurrentStarts = 4
+	var wait sync.WaitGroup
+	errorsByStart := make(chan error, concurrentStarts)
+	for i := 0; i < concurrentStarts; i++ {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			errorsByStart <- db.EnsureSchema(ctx)
+		}()
+	}
+	wait.Wait()
+	close(errorsByStart)
+	for startupErr := range errorsByStart {
+		if startupErr != nil {
+			t.Fatalf("concurrent EnsureSchema failed: %v", startupErr)
+		}
+	}
+
+	// Checksum drift must fail closed; always restore the disposable integration DB.
+	var originalChecksum string
+	if err = db.pool.QueryRow(ctx,
+		"SELECT checksum FROM schema_migrations WHERE version=$1", "001_init",
+	).Scan(&originalChecksum); err != nil {
+		t.Fatalf("read migration checksum: %v", err)
+	}
+	defer func() {
+		_, _ = db.pool.Exec(context.Background(),
+			"UPDATE schema_migrations SET checksum=$2 WHERE version=$1", "001_init", originalChecksum,
+		)
+	}()
+	if _, err = db.pool.Exec(ctx,
+		"UPDATE schema_migrations SET checksum=$2 WHERE version=$1", "001_init", "tampered-checksum",
+	); err != nil {
+		t.Fatalf("tamper migration checksum fixture: %v", err)
+	}
+	if err = db.EnsureSchema(ctx); err == nil {
+		t.Fatal("expected EnsureSchema to reject migration checksum drift")
+	}
+	if !strings.Contains(err.Error(), "checksum mismatch") {
+		t.Fatalf("expected checksum mismatch error, got %v", err)
+	}
+	if _, err = db.pool.Exec(ctx,
+		"UPDATE schema_migrations SET checksum=$2 WHERE version=$1", "001_init", originalChecksum,
+	); err != nil {
+		t.Fatalf("restore migration checksum fixture: %v", err)
 	}
 
 	resumeKey, err := core.NewSecret()
