@@ -35,6 +35,74 @@ TSharedRef<IHttpRequest, ESPMode::ThreadSafe> NewJsonRequest(
 }
 
 
+bool IsValidPort(const FString& Port)
+{
+    if (Port.IsEmpty())
+    {
+        return false;
+    }
+
+    int32 Value = 0;
+    for (const TCHAR Character : Port)
+    {
+        if (Character < TEXT('0') || Character > TEXT('9'))
+        {
+            return false;
+        }
+        Value = Value * 10 + (Character - TEXT('0'));
+        if (Value > 65535)
+        {
+            return false;
+        }
+    }
+    return Value > 0;
+}
+
+bool IsValidAuthority(const FString& Authority)
+{
+    if (Authority.IsEmpty() || Authority.Contains(TEXT("@")) ||
+        Authority.Contains(TEXT(" ")) || Authority.Contains(TEXT("\\t")) ||
+        Authority.Contains(TEXT("\\r")) || Authority.Contains(TEXT("\\n")) ||
+        Authority.Contains(TEXT("?")) || Authority.Contains(TEXT("#")) ||
+        Authority.Contains(TEXT("\\\\")))
+    {
+        return false;
+    }
+
+    // Bracketed IPv6 authority: [address] or [address]:port.
+    if (Authority.StartsWith(TEXT("[")))
+    {
+        const int32 ClosingBracket = Authority.Find(TEXT("]"));
+        if (ClosingBracket <= 1)
+        {
+            return false;
+        }
+        const FString Host = Authority.Mid(1, ClosingBracket - 1);
+        if (Host != TEXT("::1"))
+        {
+            // HTTPS may use other IPv6 hosts, but validate the literal shape.
+            if (!Host.Contains(TEXT(":")))
+            {
+                return false;
+            }
+        }
+        const FString Suffix = Authority.Mid(ClosingBracket + 1);
+        return Suffix.IsEmpty() ||
+            (Suffix.StartsWith(TEXT(":")) && IsValidPort(Suffix.Mid(1)));
+    }
+
+    const int32 FirstColon = Authority.Find(TEXT(":"));
+    if (FirstColon == INDEX_NONE)
+    {
+        return true;
+    }
+    if (Authority.Find(TEXT(":"), ESearchCase::CaseSensitive, ESearchDir::FromStart, FirstColon + 1) != INDEX_NONE)
+    {
+        return false;
+    }
+    return IsValidPort(Authority.Mid(FirstColon + 1));
+}
+
 bool IsAllowedServiceBaseUrl(const FString& Url)
 {
     const bool bHttps = Url.StartsWith(TEXT("https://"), ESearchCase::IgnoreCase);
@@ -44,15 +112,18 @@ bool IsAllowedServiceBaseUrl(const FString& Url)
         return false;
     }
 
-    FString Authority = Url.Mid(bHttps ? 8 : 7).ToLower();
-    int32 PathStart = INDEX_NONE;
-    if (Authority.FindChar(TEXT('/'), PathStart))
+    const FString Remainder = Url.Mid(bHttps ? 8 : 7);
+    int32 AuthorityEnd = Remainder.Len();
+    for (const TCHAR Delimiter : { TEXT('/'), TEXT('?'), TEXT('#') })
     {
-        Authority.LeftInline(PathStart);
+        const int32 Position = Remainder.Find(FString(1, &Delimiter));
+        if (Position != INDEX_NONE && Position < AuthorityEnd)
+        {
+            AuthorityEnd = Position;
+        }
     }
-    if (Authority.IsEmpty() || Authority.Contains(TEXT("@")) ||
-        Authority.Contains(TEXT(" ")) || Authority.Contains(TEXT("\\t")) ||
-        Authority.Contains(TEXT("?")) || Authority.Contains(TEXT("#")))
+    const FString Authority = Remainder.Left(AuthorityEnd).ToLower();
+    if (!IsValidAuthority(Authority))
     {
         return false;
     }
@@ -64,10 +135,19 @@ bool IsAllowedServiceBaseUrl(const FString& Url)
 
     // Plain HTTP is permitted only for numeric loopback development endpoints.
     // Do not allow localhost hostnames because local name resolution can be overridden.
-    return Authority == TEXT("127.0.0.1") ||
-        Authority.StartsWith(TEXT("127.0.0.1:")) ||
-        Authority == TEXT("[::1]") ||
-        Authority.StartsWith(TEXT("[::1]:"));
+    if (Authority == TEXT("127.0.0.1") || Authority == TEXT("[::1]"))
+    {
+        return true;
+    }
+    if (Authority.StartsWith(TEXT("127.0.0.1:")))
+    {
+        return IsValidPort(Authority.Mid(10));
+    }
+    if (Authority.StartsWith(TEXT("[::1]:")))
+    {
+        return IsValidPort(Authority.Mid(6));
+    }
+    return false;
 }
 
 bool ParseJsonObject(const FHttpResponsePtr& Response, TSharedPtr<FJsonObject>& OutObject)
