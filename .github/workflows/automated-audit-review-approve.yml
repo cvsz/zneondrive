@@ -50,12 +50,14 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
+          cache: false
 
       - name: Set up Go from service module
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version-file: services/game-api/go.mod
           cache-dependency-path: services/game-api/go.sum
+          cache: false
 
       - name: Run repository CI validation
         run: make ci
