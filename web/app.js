@@ -14,7 +14,7 @@ async function checkStatus() {
       cache: "no-store",
       headers: { accept: "text/plain,application/json" },
     });
-    if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     dot.classList.add("ok");
     label.textContent = "Service plane online";
     detail.textContent = "Public website reached the zNeonDrive Go API health endpoint.";
@@ -76,7 +76,7 @@ async function loadCrew() {
 
   try {
     const response = await fetch("/characters.json", { cache: "no-store" });
-    if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
     const data = await response.json();
     if (!data || !Array.isArray(data.characters)) {
@@ -96,7 +96,7 @@ async function loadCrew() {
 
       const image = document.createElement("img");
       image.loading = "lazy";
-      image.alt = \`\${String(character.name_en ?? "Crew member")} portrait\`;
+      image.alt = `${String(character.name_en ?? "Crew member")} portrait`;
       const portraitPath = safePortraitPath(character.portrait);
       if (portraitPath) image.src = portraitPath;
       card.appendChild(image);
@@ -110,13 +110,13 @@ async function loadCrew() {
       heading.appendChild(thaiName);
       content.appendChild(heading);
 
-      appendTextElement(content, "p", "crew-kind", \`\${String(character.kind_th ?? "")} · \${String(character.faction ?? "")}\`);
+      appendTextElement(content, "p", "crew-kind", `${String(character.kind_th ?? "")} · ${String(character.faction ?? "")}`);
       appendTextElement(content, "p", "", character.bio_en ?? "");
 
       const stats = document.createElement("div");
       stats.className = "stat-row";
       for (const key of ["spd", "hdl", "arm", "tec", "chr"]) {
-        appendTextElement(stats, "span", "", \`\${key.toUpperCase()} \${String(character.stats?.[key] ?? "—")}\`);
+        appendTextElement(stats, "span", "", `${key.toUpperCase()} ${String(character.stats?.[key] ?? "—")}`);
       }
       content.appendChild(stats);
       card.appendChild(content);
