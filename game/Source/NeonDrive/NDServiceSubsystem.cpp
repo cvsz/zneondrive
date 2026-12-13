@@ -53,11 +53,13 @@ bool IsValidPort(const FString& Port)
         {
             return false;
         }
-        Value = Value * 10 + (Character - TEXT('0'));
-        if (Value > 65535)
+        const int32 Digit = Character - TEXT('0');
+        // Check before multiply/add so untrusted port strings cannot overflow int32.
+        if (Value > (65535 - Digit) / 10)
         {
             return false;
         }
+        Value = Value * 10 + Digit;
     }
     return Value > 0;
 }
@@ -301,6 +303,17 @@ bool FNDServiceBaseUrlValidationTest::RunTest(const FString& Parameters)
     {
         TestEqual(FString(Case.Url), IsAllowedServiceBaseUrl(Case.Url), Case.bExpected);
     }
+
+    TestTrue(TEXT("accepts maximum TCP port"), IsValidPort(TEXT("65535")));
+    TestTrue(TEXT("accepts leading zeroes within range"), IsValidPort(TEXT("00080")));
+    FString LongNumericPort;
+    LongNumericPort.Reserve(4096);
+    for (int32 Index = 0; Index < 4096; ++Index)
+    {
+        LongNumericPort.AppendChar(TEXT('9'));
+    }
+    TestFalse(TEXT("rejects oversized numeric port without integer overflow"), IsValidPort(LongNumericPort));
+
     return true;
 }
 #endif
