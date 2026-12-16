@@ -391,6 +391,10 @@ Open `http://localhost:8080`.
 
 The browser demo is presentation-only; the Unreal/Go code is the implementation baseline. Neither is a claim that the full MMORPG is production-ready.
 
+## Repository structure
+
+This is a modular monorepo. See the [repository structure and ownership contract](./docs/architecture/repository-structure.md) for subsystem boundaries, dependency direction, file placement, validation and safe-migration rules.
+
 ## Documentation
 
 Start with the complete [PROJECT: NEON DRIVE documentation index](./docs/README.md). It covers product requirements, API/data/networking contracts, gameplay systems, security/threat modeling, testing, observability/SLO targets, deployment, backup/restore/DR, incident response, accessibility, localization, moderation, privacy, live ops, release readiness, governance and support.
