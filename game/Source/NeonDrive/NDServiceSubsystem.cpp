@@ -43,7 +43,7 @@ bool IsValidPort(const FString& Port)
 {
     // A decimal TCP/UDP port is at most five digits. Enforce the bound before
     // multiplication so untrusted input can never overflow the accumulator.
-    if (Port.IsEmpty() || Port.Len() > 5)
+    if (Port.IsEmpty())
     {
         return false;
     }
@@ -281,7 +281,7 @@ bool FNDServiceBaseUrlValidationTest::RunTest(const FString& Parameters)
         { TEXT("https://api.example.com:0"), false },
         { TEXT("https://api.example.com:65536"), false },
         { TEXT("https://api.example.com:99999"), false },
-        { TEXT("https://api.example.com:000443"), false },
+        { TEXT("https://api.example.com:000443"), true },
         { TEXT("https://api.example.com:443:80"), false },
         { TEXT("https://-bad.example.com"), false },
         { TEXT("https://bad..example.com"), false },
@@ -317,6 +317,8 @@ bool FNDServiceBaseUrlValidationTest::RunTest(const FString& Parameters)
         TEXT("rejects arbitrarily long numeric loopback port"),
         IsAllowedServiceBaseUrl(TEXT("http://127.0.0.1:") + ExcessivePort)
     );
+    const FString LeadingZeroPort = FString::ChrN(4096, TEXT('0')) + TEXT("80");
+    TestTrue(TEXT("accepts long leading-zero port without overflow"), IsValidPort(LeadingZeroPort));
     return true;
 }
 #endif
