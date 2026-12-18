@@ -41,25 +41,29 @@ TSharedRef<IHttpRequest, ESPMode::ThreadSafe> NewJsonRequest(
 
 bool IsValidPort(const FString& Port)
 {
-    if (Port.IsEmpty())
+    // A decimal TCP/UDP port is at most five digits. Enforce the bound before
+    // multiplication so untrusted input can never overflow the accumulator.
+    if (Port.IsEmpty() || Port.Len() > 5)
     {
         return false;
     }
 
-    int32 Value = 0;
+    uint32 Value = 0;
     for (const TCHAR Character : Port)
     {
         if (Character < TEXT('0') || Character > TEXT('9'))
         {
             return false;
         }
-        Value = Value * 10 + (Character - TEXT('0'));
-        if (Value > 65535)
+
+        const uint32 Digit = static_cast<uint32>(Character - TEXT('0'));
+        if (Value > (65535u - Digit) / 10u)
         {
             return false;
         }
+        Value = Value * 10u + Digit;
     }
-    return Value > 0;
+    return Value > 0u;
 }
 
 bool IsValidHostName(const FString& Host)
@@ -276,11 +280,16 @@ bool FNDServiceBaseUrlValidationTest::RunTest(const FString& Parameters)
         { TEXT("https://:443/v1"), false },
         { TEXT("https://api.example.com:0"), false },
         { TEXT("https://api.example.com:65536"), false },
+        { TEXT("https://api.example.com:99999"), false },
+        { TEXT("https://api.example.com:000443"), false },
         { TEXT("https://api.example.com:443:80"), false },
         { TEXT("https://-bad.example.com"), false },
         { TEXT("https://bad..example.com"), false },
         { TEXT("https://[not-ipv6]"), false },
         { TEXT("https://[2001:::1]"), false },
+        { TEXT("https://[2001:db8::1%25eth0]"), false },
+        { TEXT("https://[2001:db8::1]]"), false },
+        { TEXT("https://[2001:db8::1]:443evil"), false },
         { TEXT("http://127.0.0.1"), true },
         { TEXT("http://127.0.0.1:8080/v1"), true },
         { TEXT("http://127.0.0.1:0"), false },
@@ -301,6 +310,13 @@ bool FNDServiceBaseUrlValidationTest::RunTest(const FString& Parameters)
     {
         TestEqual(FString(Case.Url), IsAllowedServiceBaseUrl(Case.Url), Case.bExpected);
     }
+
+    const FString ExcessivePort = FString::ChrN(4096, TEXT('9'));
+    TestFalse(TEXT("rejects arbitrarily long numeric port input"), IsValidPort(ExcessivePort));
+    TestFalse(
+        TEXT("rejects arbitrarily long numeric loopback port"),
+        IsAllowedServiceBaseUrl(TEXT("http://127.0.0.1:") + ExcessivePort)
+    );
     return true;
 }
 #endif
